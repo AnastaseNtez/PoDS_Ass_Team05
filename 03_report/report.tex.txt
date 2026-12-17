@@ -1,0 +1,166 @@
+\documentclass[11pt,a4paper]{article}
+
+% Packages for layout, tables, graphics, and typography
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}           % serif font (Guidelines: professional serif font)
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}          % clean tables
+\usepackage{caption}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{hyperref}
+
+% Consistent caption spacing
+\captionsetup{font=small, labelfont=bf}
+
+% Line spacing for readability
+\onehalfspacing
+
+\title{\textbf{Sentiment Analysis of Steam User Reviews: The Case of Terraria}}
+\author{
+  Team 005 \\
+  Principles of Data Science \\
+  Department of Business Mathematics and Data Science \\
+  University of Hohenheim
+}
+\date{\today}
+
+\begin{document}
+
+% =============================================================================
+% TITLE PAGE (excluded from the 6-page limit)
+% =============================================================================
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge \textbf{Sentiment Analysis of Steam User Reviews: The Case of Terraria} \par}
+  \vspace{1.5cm}
+  {\Large Principles of Data Science --- Mandatory Assignment \par}
+  \vspace{2cm}
+  {\large Team 005 \par}
+  \vspace{1cm}
+  \begin{tabular}{ll}
+    Student 1: & [Name, Study Program, Student ID] \\
+    Student 2: & [Name, Study Program, Student ID] \\
+    Student 3: & [Name, Study Program, Student ID] \\
+  \end{tabular}
+  \vfill
+  {\large \today \par}
+\end{titlepage}
+
+% =============================================================================
+% 1. DATA DESCRIPTION (Task 4)
+% =============================================================================
+\section{Data Description}
+
+The subject of this analysis is the video game \textbf{Terraria} (Steam Application ID 105600), a 2D sandbox action-adventure game developed and published by Re-Logic. It was released on 16 May 2011, carries no age restriction (required age 0), and belongs to the Action, Adventure, Indie, and RPG genres. The game is priced at 9.99 USD. SteamSpy estimates ownership between 20,000,000 and 50,000,000 users. We collected 10,000 recent English reviews via the Steam Web API; after cleaning (Section 2), 9,213 reviews remained. Of these, 8,876 (96.3\%) were positive recommendations (\texttt{voted\_up = TRUE}). The sample spans from 24 August 2026 to 17 December 2026.
+
+Users in the sample are highly engaged: median total playtime is 116.9 hours, and median playtime at the time of writing the review is 77.5 hours (Figure~\ref{fig:playtime}). This high engagement is characteristic of Terraria's long-tail sandbox gameplay. The weekly review volume (Figure~\ref{fig:weekly}) shows a relatively steady distribution across the sample period with no extreme spikes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{graphs/playtime_at_review_hist.png}
+  \caption{Distribution of playtime before writing a review (log scale, 0-hour reviews shown at 0).}
+  \label{fig:playtime}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{graphs/reviews_over_time.png}
+  \caption{Weekly number of collected Terraria reviews (sample span: 2026-08-24 to 2026-12-17).}
+  \label{fig:weekly}
+\end{figure}
+
+% =============================================================================
+% 2. CLEANING
+% =============================================================================
+\section{Review Cleaning}
+
+Raw Steam reviews contain emojis, URLs, numbers, repeated letters, contractions, punctuation, and misspelled words. Cleaning was performed in a fixed order. Typographic apostrophes and accents were first replaced with straight apostrophes so that contractions remain detectable, after which non-ASCII characters, URLs, repeated letters (three or more identical letters reduced to two), and numbers were removed. Contractions were expanded into ``not'' (including irregular forms such as \textit{won't} and \textit{can't}), punctuation was replaced with spaces rather than deleted so that hyphenated words split correctly, and whitespace was normalized. Misspelled words were then removed using \texttt{hunspell} with the \texttt{en\_US} dictionary (checking each unique word only once for efficiency), followed by lowercasing. Reviews that became empty or single-character were dropped, leaving 9,213 reviews. The word ``not'' was explicitly preserved because it is essential for negation-aware sentiment scoring in Section 3.
+
+% =============================================================================
+% 3. SENTIMENT ANALYSIS
+% =============================================================================
+\section{Sentiment Analysis}
+
+We applied four sentiment methods to each review: (i) a manual implementation using the Bing positive/negative word lists with explicit ``not''-flipping and normalization to $[-1,1]$; (ii) the \texttt{syuzhet} package's Bing method; (iii) the NRC dictionary, which provides sentiment plus eight emotion categories; and (iv) a pretrained RoBERTa transformer classifier served by the AIDAHO API, returning a positive/neutral/negative label and a confidence score.
+
+\subsection{Manual Bing Analysis}
+
+For each review we counted positive ($N_{pos}$) and negative ($N_{neg}$) opinion words after flipping the polarity of any opinion word immediately preceded by ``not.'' The normalized sentiment score is
+\[
+  \text{sent} = \frac{N_{pos} - N_{neg}}{N_{pos} + N_{neg}}, \qquad \text{sent} \in [-1,1].
+\]
+Reviews without any opinion words received score 0. The mean manual score is 0.458 (median 1.000). Agreement with \texttt{voted\_up} is 62.0\%. Most disagreements arise not from opposite polarity but from neutral scores (0) on reviews that contain no Bing opinion words (2,752 reviews scored 0).
+
+\subsection{Comparison of Methods}
+
+Table~\ref{tab:methods} summarizes the four methods. RoBERTa achieves the highest agreement with \texttt{voted\_up} (87.3\% when neutral predictions are excluded). NRC shows the lowest agreement (49.0\%) because its word list is more conservative and many positive reviews receive neutral scores of 0. The syuzhet Bing method behaves almost identically to the manual Bing method on direction (97.9\% sign agreement) but differs systematically on reviews containing ``not,'' because syuzhet does not model negation. Excluding reviews with ``not,'' the two Bing methods agree in 99.54\% of cases.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of the four sentiment methods. Agreement is measured against the \texttt{voted\_up} recommendation flag.}
+  \label{tab:methods}
+  \begin{tabular}{lrrr}
+    \toprule
+    Method & Mean score & Median score & Agreement with \texttt{voted\_up} \\
+    \midrule
+    Manual Bing & 0.4576 & 1.0000 & 0.6199 \\
+    syuzhet Bing & 0.7660 & 1.0000 & 0.6157 \\
+    NRC & 0.3494 & 0.0000 & 0.4901 \\
+    RoBERTa (excl.\ neutral) & 0.8354 & 0.8989 & 0.8735 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{NRC Emotions}
+
+The NRC emotion totals across all reviews are dominated by joy (5,931), anticipation (5,716), and trust (4,808), followed by surprise (2,377), fear (2,063), sadness (1,911), anger (1,782), and disgust (1,227). This distribution matches Terraria's overwhelmingly positive reception. Splitting by \texttt{voted\_up}, not-recommended reviews show higher per-review rates of anger, disgust, fear, and sadness, while recommended reviews show higher joy and trust.
+
+% =============================================================================
+% 4. DISCUSSION AND GUIDELINE QUESTIONS
+% =============================================================================
+\section{Discussion}
+
+\paragraph{Consistency with recommendations.} Agreement with \texttt{voted\_up} is 62.0\% (manual Bing), 61.6\% (syuzhet Bing), 49.0\% (NRC), and 68.9\% (RoBERTa including neutral). Excluding neutral predictions, RoBERTa agrees in 87.3\% of cases. These results indicate that context-aware transformer models align better with user recommendations than bag-of-words dictionaries.
+
+\paragraph{Extreme vs.\ moderate sentiment.} Reviews with extreme sentiment ($|\text{sent}| \geq 0.5$, $n=5{,}819$) and moderate sentiment ($n=3{,}394$) receive virtually identical mean helpful votes (0.192 vs.\ 0.194) and similar funny votes (0.066 vs.\ 0.083). Extreme sentiment does not attract more helpful or funny votes in this sample.
+
+\paragraph{Sentiment over time.} Monthly mean manual sentiment is stable, moving from 0.447 in August 2026 to 0.481 in December 2026. There is no notable temporal trend or spike.
+
+\paragraph{Sentiment by playtime.} Mean sentiment declines with playtime at review: 0.505 for $<10$ hours, 0.488 for 10--50 hours, 0.431 for 50--200 hours, and 0.432 for $>200$ hours (Figure~\ref{fig:playtime-sent}). Longer-playing users tend to express slightly more critical opinions, consistent with greater familiarity and more nuanced assessments.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{graphs/q11_sentiment_by_playtime.png}
+  \caption{Mean manual Bing sentiment by playtime at review.}
+  \label{fig:playtime-sent}
+\end{figure}
+
+\paragraph{Bonus analyses.} First, reviewer experience (total reviews written by the author) is negatively associated with sentiment: users with a single review have mean score 0.524 and 97.8\% positive recommendations, while users with 50+ reviews have mean score 0.363 and only 82.7\% positive recommendations (Figure~\ref{fig:experience}). Prolific reviewers are harsher critics. Second, among reviews with at least one funny vote, not-recommended reviews receive higher median (2 vs.\ 1) and mean (2.95 vs.\ 1.44) funny votes (Figure~\ref{fig:funny}), confirming the Steam pattern that negative reviews attract humor. Third, review length has virtually no correlation with sentiment ($r = -0.048$), indicating that longer reviews are neither systematically more positive nor more negative.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{graphs/q12_experience_vs_sentiment.png}
+  \caption{Mean sentiment by reviewer experience (total reviews written).}
+  \label{fig:experience}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{graphs/q12_funny_by_voted_up.png}
+  \caption{Funny votes by recommendation polarity (only reviews with votes\_funny $> 0$ shown, log scale).}
+  \label{fig:funny}
+\end{figure}
+
+% =============================================================================
+% 5. CONCLUSION
+% =============================================================================
+\section{Conclusion}
+
+Across four sentiment methods, the Terraria review sample is strongly positive, consistent with its 96.3\% positive recommendation rate. Dictionary-based methods are transparent but limited by vocabulary coverage and negation handling; the transformer-based RoBERTa model agrees most closely with user recommendations. Sentiment is stable over time, declines slightly with playtime and reviewer experience, and is not strongly related to review helpfulness or funniness.
+
+\end{document}
