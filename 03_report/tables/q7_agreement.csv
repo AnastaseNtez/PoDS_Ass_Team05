@@ -1,0 +1,6 @@
+"method","agreement"
+"Manual Bing",0.61988494518615
+"syuzhet Bing",0.615651796374688
+"NRC",0.490068381634647
+"RoBERTa (binary, neutral = not pos)",0.689460544882232
+"RoBERTa (excluding neutral)",0.873489793084294
